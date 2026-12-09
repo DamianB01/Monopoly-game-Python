@@ -15,19 +15,16 @@ class Menu:
         self.font_main = pygame.font.SysFont("Arial", 50, bold=True)
         self.font_sub = pygame.font.SysFont("Arial", 30)
 
-        # Inicjalizacja dźwięku
         if not pygame.mixer.get_init():
             pygame.mixer.init()
 
         self.music_on = True
 
-        # Dźwięk kliknięcia
         try:
             self.click_sound = pygame.mixer.Sound("sounds/click.mp3")
         except:
             self.click_sound = None
 
-        # Tło
         try:
             self.background = pygame.image.load("images/background.jpg")
             self.background = pygame.transform.scale(self.background, (screen.get_width(), screen.get_height()))
@@ -38,8 +35,17 @@ class Menu:
         self.ai_count = 1
         self.difficulty = "Łatwy"
 
-        self.player_name = "Gracz 1"
-        self.input_active = False
+        self.player_name = "Gracz"
+        self.mode = "SINGLE"
+        self.notice = ""
+        self.notice_until = 0
+
+    def set_user(self, username):
+        self.player_name = username
+
+    def show_notice(self, text, ms=2000):
+        self.notice = text
+        self.notice_until = pygame.time.get_ticks() + ms
 
     def draw_button(self, text, font, x, y, active_color=(0, 255, 0), inactive_color=(255, 255, 255)):
         mouse_pos = pygame.mouse.get_pos()
@@ -73,49 +79,29 @@ class Menu:
             overlay.fill((0, 0, 0, 150))
             self.screen.blit(overlay, (0, 0))
 
-            # --- Nagłówek ---
             self.draw_button("MONOPOLY", self.font_main, 500, 80, (255, 215, 0), (255, 215, 0))
 
-            # --- IMIĘ GRACZA ---
-            is_name_valid = len(self.player_name.strip()) > 0
-            self.draw_text("Twoje imię:", self.font_sub, (255, 255, 255), 500, 170)
-            input_color = (0, 255, 0) if self.input_active else (255, 255, 255)
+            self.draw_text(f"Zalogowano jako: {self.player_name}", self.font_sub, (255, 255, 255), 500, 180)
+            btn_logout, h_logout = self.draw_button("[ Wyloguj ]", self.font_sub, 500, 225, (255, 100, 100), (200, 200, 200))
 
-            display_text = self.player_name if self.player_name else " "
-            name_img = self.font_sub.render(display_text, True, input_color)
-            name_rect = name_img.get_rect(center=(500, 220))
-
-            field_rect = pygame.Rect(0, 0, 250, 45)
-            field_rect.center = (500, 220)
-
-            pygame.draw.rect(self.screen, (20, 20, 20), field_rect, border_radius=8)
-            pygame.draw.rect(self.screen, input_color, field_rect, 2, border_radius=8)
-
-            self.screen.blit(name_img, name_rect)
-            h_name = field_rect.collidepoint(pygame.mouse.get_pos())
-
-            # --- Liczba AI ---
             img_ai = self.font_sub.render(f"Liczba graczy AI: {self.ai_count}", True, (255, 255, 255))
-            self.screen.blit(img_ai, img_ai.get_rect(center=(500, 290)))  # Zmienione z 220 na 290
+            self.screen.blit(img_ai, img_ai.get_rect(center=(500, 290)))
             btn_minus, h_minus = self.draw_button("[ - ]", self.font_sub, 400, 330, (255, 0, 0))
             btn_plus, h_plus = self.draw_button("[ + ]", self.font_sub, 600, 330, (0, 255, 0))
 
-            # --- Trudność ---
             img_diff = self.font_sub.render(f"Poziom trudności: {self.difficulty}", True, (255, 255, 255))
             self.screen.blit(img_diff, img_diff.get_rect(center=(500, 405)))
             btn_diff, h_diff = self.draw_button("[ Zmień trudność ]", self.font_sub, 500, 450, (100, 100, 255))
 
-            # --- MUZYKA ---
             music_text = "Muzyka: ON" if self.music_on else "Muzyka: OFF"
             music_color = (0, 255, 0) if self.music_on else (255, 0, 0)
             btn_music, h_music = self.draw_button(music_text, self.font_sub, 500, 530, music_color, music_color)
 
-            # --- START ---
-            if is_name_valid:
-                btn_start, h_start = self.draw_button("ROZPOCZNIJ GRĘ", self.font_main, 500, 680, (255, 255, 0))
-            else:
-                self.draw_text("WPISZ IMIĘ, ABY ZACZĄĆ", self.font_sub, (255, 100, 100), 500, 680)
-                h_start = False
+            btn_multi, h_multi = self.draw_button("[ Multiplayer ]", self.font_sub, 500, 600, (100, 255, 255), (150, 150, 150))
+            if pygame.time.get_ticks() < self.notice_until:
+                self.draw_text(self.notice, self.font_sub, (255, 215, 0), 500, 740)
+
+            btn_start, h_start = self.draw_button("ROZPOCZNIJ GRĘ", self.font_main, 500, 680, (255, 255, 0))
 
             pygame.display.flip()
 
@@ -124,41 +110,30 @@ class Menu:
                     pygame.quit()
                     sys.exit()
 
-                # OBSŁUGA KLAWIATURY (Wpisywanie imienia)
-                if event.type == pygame.KEYDOWN and self.input_active:
-                    if event.key == pygame.K_BACKSPACE:
-                        self.player_name = self.player_name[:-1]
-                    elif event.key == pygame.K_RETURN:
-                        self.input_active = False
-                    elif len(self.player_name) < 12:  # Limit długości
-                        self.player_name += event.unicode
-
                 if event.type == pygame.MOUSEBUTTONDOWN:
                     if self.click_sound: self.click_sound.play()
 
-                    if h_name:
-                        self.input_active = True
-                    else:
-                        self.input_active = False
-
-                    if h_minus:
+                    if h_logout:
+                        pygame.mixer.music.stop()
+                        return "LOGOUT"
+                    elif h_multi:
+                        self.show_notice("Multiplayer już wkrótce!")
+                    elif h_minus:
                         self.ai_count = max(1, self.ai_count - 1)
                     elif h_plus:
                         self.ai_count = min(3, self.ai_count + 1)
                     elif h_diff:
                         self.difficulty = "Trudny" if self.difficulty == "Łatwy" else "Łatwy"
                     elif h_music:
-                        # Przełączanie muzyki
                         self.music_on = not self.music_on
                         if self.music_on:
                             pygame.mixer.music.unpause()
                         else:
                             pygame.mixer.music.pause()
                     elif h_start:
-                        # Płynne wyciszenie przed wyjściem z menu
                         pygame.mixer.music.fadeout(2000)
                         pygame.time.delay(500)
-                        return {"ai_count": self.ai_count, "difficulty": self.difficulty, "player_name": self.player_name}
+                        return {"ai_count": self.ai_count, "difficulty": self.difficulty, "player_name": self.player_name, "mode": self.mode}
 
     def show_end_menu(self, winner_name):
         """Wyświetla podsumowanie gry i zwycięzcę."""
@@ -172,14 +147,11 @@ class Menu:
             overlay.fill((0, 0, 0, 180))
             self.screen.blit(overlay, (0, 0))
 
-            # --- Nagłówek ---
             self.draw_button("KONIEC ROZGRYWKI", self.font_main, 500, 150, (255, 215, 0), (255, 215, 0))
 
-            # Ogłoszenie zwycięzcy
             winner_text = f"ZWYCIĘZCA: {winner_name.upper()}"
             self.draw_button(winner_text, self.font_main, 500, 300, (0, 255, 0), (0, 255, 0))
 
-            # --- TEKST GRATULACJI ---
             if winner_name in ["Zielony", "Niebieski", "Żółty"]:
                 sub_text = "Sztuczna inteligencja przejęła rynek! Spróbuj ponownie."
                 text_color = (255, 100, 100)
@@ -189,7 +161,6 @@ class Menu:
 
             self.draw_text(sub_text, self.font_sub, text_color, 500, 400)
 
-            # --- Przyciski Interaktywne ---
             btn_restart, h_restart = self.draw_button("ZAGRAJ PONOWNIE", self.font_sub, 500, 550, (255, 255, 0))
             btn_exit, h_exit = self.draw_button("WYJDŹ Z GRY", self.font_sub, 500, 630, (255, 0, 0))
 

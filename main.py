@@ -13,6 +13,8 @@ from dice import Dice
 from field import Property, StationField
 from game import Game
 from ai_strategy import EasyStrategy, HardStrategy
+from auth import AuthManager
+from login import LoginScreen
 
 
 def main():
@@ -23,6 +25,9 @@ def main():
     pygame.display.set_caption("Monopoly Project")
 
     menu = Menu(screen)
+    auth = AuthManager()
+    login_screen = LoginScreen(screen, auth)
+    current_user = None
     board = Board()
     dice = Dice()
     game_logic = Game()
@@ -30,11 +35,16 @@ def main():
     program_running = True
 
     while program_running:
+        if current_user is None:
+            current_user = login_screen.run()
+        menu.set_user(current_user)
         settings = menu.show_start_menu()
+        if settings == "LOGOUT":
+            current_user = None
+            continue
         if settings is None: break
         board.reset_fields()
 
-        # --- PRZEŁĄCZANIE NA MUZYKĘ Z PLANSZY ---
         if menu.music_on:
             try:
                 pygame.mixer.music.load("sounds/song.mp3")
@@ -67,11 +77,9 @@ def main():
             YELLOW: "Żółty"
         }
 
-        # Dodaje Gracza (zawsze pierwszy kolor - Czerwony)
         players.append(Player(human_name, colors[0]))
         players[0].is_ai = False
 
-        # Dodaje boty z dynamicznymi nazwami
         for i in range(settings["ai_count"]):
             current_color = colors[i+1]
             bot_name = color_names.get(current_color, f"Bot {i+1}")
@@ -102,14 +110,12 @@ def main():
                 game_active = False
                 break
 
-            # --- MECHANIKA WIĘZIENIA (ODSIADKA) ---
             if curr_p.is_in_jail:
                 curr_p.jail_turns += 1
                 game_logic.history.log(f"{curr_p.name} odsiaduje turę w więzieniu ({curr_p.jail_turns}/2)")
                 game_logic.set_message(f"{curr_p.name} w więzieniu ({curr_p.jail_turns}/2)")
                 pygame.time.delay(1200)
 
-                # Po 2 turach wychodzi
                 if curr_p.jail_turns >= 2:
                     curr_p.is_in_jail = False
                     curr_p.jail_turns = 0
@@ -119,16 +125,13 @@ def main():
                 current_idx = (current_idx + 1) % len(players)
                 continue
 
-            # Sprawdzanie czy gracz jest sam na polu
             players_on_field = [p for p in players if p.position == curr_p.position]
             is_alone = len(players_on_field) == 1
 
-            # --- RYSOWANIE ---
             board.draw(screen)
             board.draw_center_decorations(screen)
             for i, p in enumerate(players): p.draw(screen, board, i)
 
-            # --- HUD ---
             pygame.draw.rect(screen, (40, 40, 40), (hud_x - 10, 0, 1000, 800))
             current_y = 20
             for idx, p in enumerate(players):
@@ -155,13 +158,11 @@ def main():
             pygame.draw.rect(screen, dice_color, btn_dice, border_radius=10)
             screen.blit(board.hud_font_bold.render("RZUT KOŚCIĄ", True, (255, 255, 255)), (hud_x + 35, current_y + 72))
 
-            # Wyświetlanie info o polu
             if not curr_p.is_ai: info_field = current_field
             board.draw_field_info(screen, info_field, hud_x, game_logic.message)
 
             btn_action = None
 
-            # Sprawdza czy pole jest kupowalne (miasto lub dworzec)
             is_purchasable = isinstance(current_field, (Property, StationField))
             if not curr_p.is_ai and is_purchasable and is_alone:
                 if current_field.owner is None and curr_p.money >= current_field.price:
@@ -183,12 +184,10 @@ def main():
 
             pygame.display.flip()
 
-            # --- LOGIKA BOTÓW ---
             if curr_p.is_ai and game_active and current_idx == players.index(curr_p) and not board.animating_card:
                 if not game_logic.turn_executed:
                     pygame.time.delay(1000)
 
-                    # 1. ZAKUP DOMU
                     if isinstance(current_field, Property) and current_field.owner == curr_p:
                         while curr_p.strategy.should_build_house(curr_p, current_field, board.fields):
                             success = game_logic.buy_house(curr_p, current_field, players)
@@ -197,7 +196,6 @@ def main():
                             else:
                                 break
 
-                    # 2. KUPNO POLA
                     elif isinstance(current_field, (Property, StationField)) and current_field.owner is None:
                         if curr_p.strategy.should_buy_property(curr_p, current_field, board.fields):
                             curr_p.money -= current_field.price
@@ -242,7 +240,6 @@ def main():
 
             is_double = False
 
-            # --- ZDARZENIA ---
             for event in pygame.event.get():
                 if event.type == pygame.QUIT: pygame.quit(); sys.exit()
                 if event.type == pygame.MOUSEBUTTONDOWN:
@@ -260,13 +257,11 @@ def main():
                                 current_idx = (current_idx + 1) % len(players)
                         continue
 
-                    # Podgląd pól
                     for i in range(40):
                         fx, fy, fw, fh = board.get_field_rect(i)
                         if pygame.Rect(fx + board.offset_x, fy + board.offset_y, fw, fh).collidepoint(event.pos):
                             info_field = board.fields[i]
 
-                    # Kliknięcie w akcję
                     if btn_action and btn_action.collidepoint(event.pos):
                         board.play_click()
                         if current_field.owner is None and curr_p.money >= current_field.price:
@@ -279,7 +274,6 @@ def main():
                         else:
                             game_logic.buy_house(curr_p, current_field, players)
 
-                    # Rzut kością
                     if btn_dice.collidepoint(event.pos) and not curr_p.is_ai:
                         game_logic.turn_executed = False
                         board.play_click()
