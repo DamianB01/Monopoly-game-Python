@@ -34,12 +34,15 @@ Modular game structure with multiple Python modules (board.py, player.py, dice.p
 7) test_game.py - Tests for game logic
 8) images/ - Game graphics assets
 9) sounds/ - Game sound assets
+10) login.py - Login and registration screens
+11) auth.py - Authentication logic
 
 ## Architecture
 
 - Modular design separating game logic, AI, and UI
 - Strategy pattern used for AI difficulty levels
 - Unit tests for core game logic
+- Users saved in a local database for login and registration
 
 ## License:
 All photos and music are from publicly available sources. This project is for academic purposes only and I do not make any money from it.
